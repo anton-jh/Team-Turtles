@@ -56,7 +56,7 @@ function BroadcastLost(reason)
     local location = "basecamp"
     if ActivePhase.name == Phase.working.name or ActivePhase.name == Phase.backtracking.name or ActivePhase.name == Phase.resuming.name then
         location = "layer " .. AssignedLayer
-    elseif ActivePhase.name == Phase.inbound or ActivePhase.name == Phase.outbound.name then
+    elseif ActivePhase.name == Phase.inbound.name or ActivePhase.name == Phase.outbound.name then
         location = "corridor"
     end
     BroadcastFatalError("Lost at " .. location .. ".", false)

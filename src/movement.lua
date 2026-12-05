@@ -55,30 +55,31 @@ function ResetTurnFile()
     end
 end
 
-function StartTurn()
+-- The turn file holds every turn since the last move. It must be appended to,
+-- never truncated, when it is reopened after a restart: the turns recorded
+-- before the restart still count.
+function OpenTurnFile()
     if not TurnFile then
-        if fs.exists(Filenames.turnFile) then
-            fs.delete(Filenames.turnFile)
-        end
-        TurnFile = fs.open(Filenames.turnFile, "w")
+        TurnFile = fs.open(Filenames.turnFile, "a")
     end
+end
+
+function StartTurn()
     local any, data = turtle.inspect()
+    OpenTurnFile()
     TurnFile.writeLine(textutils.serialize({
         step = CompletedSteps + 1,
         blockInfront = any and data.name or nil
     }, {
         compact = true
     }))
+    TurnFile.flush()
 end
 
 function EndTurn()
-    if not TurnFile then
-        if fs.exists(Filenames.turnFile) then
-            fs.delete(Filenames.turnFile)
-        end
-        TurnFile = fs.open(Filenames.turnFile, "w")
-    end
+    OpenTurnFile()
     TurnFile.writeLine("ok")
+    TurnFile.flush()
 end
 
 

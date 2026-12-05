@@ -5,7 +5,11 @@ function RunTurtle(arg)
     if not arg then
         LoadProject()
         LoadState()
-        CompletedSteps = Resume(ActivePhase.generateSteps(PhaseArgs))
+        local startStep = 0
+        if ActivePhase.name == Phase.working.name then
+            startStep = LayerProgress or 0
+        end
+        CompletedSteps = Resume(ActivePhase.generateSteps(PhaseArgs), startStep)
         Resuming = true
     else
         local serverId = tonumber(arg)

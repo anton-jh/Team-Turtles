@@ -11,30 +11,41 @@ Phase = {
 -- GLOBAL FUNCTIONS
 
 
-function Resume(steps)
+function Resume(steps, startStep)
     local moves = InitialFuel - turtle.getFuelLevel()
     local turns, lastTurn, lastTurnCompleted = LoadTurnFile()
     local isBlockInfront, blockInfront = turtle.inspect()
-    if not isBlockInfront then
-        blockInfront = nil
-    end
+    local blockInfrontName = isBlockInfront and blockInfront.name or nil
 
     print(textutils.serialize({
         moves = moves,
         turns = turns,
         lastTurn = lastTurn and "table" or "nil",
-        lastTurnCompleted = lastTurnCompleted
+        lastTurnCompleted = lastTurnCompleted,
+        startStep = startStep
     }))
 
+    -- Fuel never goes up during a phase except while refueling. If it did, the
+    -- world was rolled back (e.g. server crash) to before this phase started.
+    if moves < 0 and ActivePhase.name ~= Phase.emptyAndRefuel.name then
+        BroadcastLost("5")
+    end
+
     if not lastTurnCompleted then
-        if blockInfront == lastTurn.blockInfront then
+        if blockInfrontName == lastTurn.blockInfront then
             BroadcastLost("1")
         else
+            -- The turn did happen, it just never got its "ok". Count it and
+            -- record it so it is not executed a second time.
+            turns = turns + 1
             lastTurnCompleted = true
+            EndTurn()
         end
     end
 
-    local step = 0
+    -- Moves are counted from where the phase actually started executing. For a
+    -- working phase that was resumed this is LayerProgress, not step 0.
+    local step = startStep or 0
 
     local foundMoves = 0
     while foundMoves < moves do
