@@ -45,6 +45,20 @@ an empty file. A complete `.tmp` file found on load is the newest version.
 
 
 
+## Testing
+
+Two tests run with plain Lua 5.1 from the repository root, outside Minecraft:
+
+- `lua test/simulate.lua` runs the turtle 300 times in a mock world with random clean restarts and
+  crashes (world rolled back, files kept). Each run must finish and mine every layer completely.
+  Arguments: `[srcdir] [runs] [cleanProb] [crashProb] [seed]`; pass a seed to run one case with the
+  turtle's output printed.
+- `lua test/safe_write.lua` checks that a write cut off at any point never loses the file.
+
+Both exit with status 1 on failure.
+
+
+
 ## Communication
 
 ### Requesting new layer
