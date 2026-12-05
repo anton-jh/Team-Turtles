@@ -1,3 +1,4 @@
+require("compass")
 require("constants")
 require("core")
 require("globalState")

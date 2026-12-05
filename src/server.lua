@@ -15,11 +15,7 @@ ServerState = nil
 function RunServer(args)
     local loadedState = nil
 
-    if fs.exists(Filenames.serverState) then
-        local fileHandle = fs.open(Filenames.serverState, "r")
-        loadedState = textutils.unserialize(fileHandle.readAll())
-        fileHandle.close()
-    end
+    loadedState = ReadFileSafe(Filenames.serverState)
 
     if args then
         local width = tonumber(args[1])
@@ -69,15 +65,11 @@ function RunServer(args)
 end
 
 function ClearServer()
-    if fs.exists(Filenames.serverState) then
-        fs.delete(Filenames.serverState)
-    end
+    DeleteFileSafe(Filenames.serverState)
 end
 
 function SaveServerState()
-    local fileHandle = fs.open(Filenames.serverState, "w")
-    fileHandle.write(textutils.serialize(ServerState))
-    fileHandle.close()
+    WriteFileSafe(Filenames.serverState, textutils.serialize(ServerState))
 end
 
 
@@ -97,9 +89,37 @@ MessageHandlers = {
             }
         end
 
-        if payload.previousLayer ~= ServerState.turtles[id] or (not payload.previousLayer and ServerState.turtles[id]) then
+        local current = ServerState.turtles[id]
+
+        -- Every layer given to each turtle, in order.
+        ServerState.history = ServerState.history or {}
+        local history = ServerState.history[id]
+        if not history then
+            history = { current } -- Empty if current is nil
+            ServerState.history[id] = history
+        end
+
+        if not payload.previousLayer then
+            -- (Re)joining: continue the current layer, if any.
+            if current then
+                return {
+                    layer = current
+                }
+            end
+        elseif payload.previousLayer ~= current then
+            -- The turtle is behind. Either it restarted before it could save
+            -- the answer, or a crash rolled its world back past one or more
+            -- answers (the server's files do not roll back). Replay what it was
+            -- given after that layer, so that no layer is skipped.
+            for i = 1, #history - 1 do
+                if history[i] == payload.previousLayer then
+                    return {
+                        layer = history[i + 1]
+                    }
+                end
+            end
             return {
-                layer = ServerState.turtles[id]
+                layer = current
             }
         end
 
@@ -109,6 +129,7 @@ MessageHandlers = {
             ServerState.layers[payload.previousLayer] = false
         end
         ServerState.turtles[id] = newLayer
+        table.insert(history, newLayer)
         SaveServerState()
 
         return {

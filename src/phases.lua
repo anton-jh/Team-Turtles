@@ -11,71 +11,62 @@ Phase = {
 -- GLOBAL FUNCTIONS
 
 
-function Resume(steps, startStep)
+-- Works out how far into the active phase the turtle got before a restart.
+--
+-- Position: every move uses exactly 1 fuel, and fuel is saved together with
+-- the turtle's position, so InitialFuel - fuel = moves done in this phase.
+-- Facing: only the turns after the last move are unknown. The compass gives
+-- the actual facing, which tells how many of them were done.
+--
+-- startStep: the step the phase started at (LayerProgress for a resumed
+-- working phase). startFacing: RelativeFacing at that point.
+-- actualFacing: RelativeFacing according to the compass.
+function Resume(steps, startStep, startFacing, actualFacing)
     local moves = InitialFuel - turtle.getFuelLevel()
-    local turns, lastTurn, lastTurnCompleted = LoadTurnFile()
-    local isBlockInfront, blockInfront = turtle.inspect()
-    local blockInfrontName = isBlockInfront and blockInfront.name or nil
 
     print(textutils.serialize({
+        epoch = Epoch,
         moves = moves,
-        turns = turns,
-        lastTurn = lastTurn and "table" or "nil",
-        lastTurnCompleted = lastTurnCompleted,
-        startStep = startStep
+        startStep = startStep,
+        startFacing = startFacing,
+        actualFacing = actualFacing
     }))
 
-    -- Fuel never goes up during a phase except while refueling. If it did, the
-    -- world was rolled back (e.g. server crash) to before this phase started.
-    if moves < 0 and ActivePhase.name ~= Phase.emptyAndRefuel.name then
-        BroadcastLost("5")
-    end
-
-    if not lastTurnCompleted then
-        if blockInfrontName == lastTurn.blockInfront then
-            BroadcastLost("1")
-        else
-            -- The turn did happen, it just never got its "ok". Count it and
-            -- record it so it is not executed a second time.
-            turns = turns + 1
-            lastTurnCompleted = true
-            EndTurn()
+    if moves < 0 then
+        -- Fuel only goes up while refueling. Anywhere else the state does
+        -- not match the world.
+        if ActivePhase.name ~= Phase.emptyAndRefuel.name then
+            BroadcastLost("5")
         end
+        moves = 0
     end
 
-    -- Moves are counted from where the phase actually started executing. For a
-    -- working phase that was resumed this is LayerProgress, not step 0.
-    local step = startStep or 0
+    local step = startStep
+    local facing = startFacing
 
     local foundMoves = 0
     while foundMoves < moves do
         step = step + 1
-        if IsMove(steps[step]) then
-            foundMoves = foundMoves + 1
-        elseif steps[step] == nil then
+        if steps[step] == nil then
             BroadcastLost("2")
+        elseif IsMove(steps[step]) then
+            foundMoves = foundMoves + 1
+        else
+            facing = ApplyTurn(facing, steps[step])
         end
     end
     print("step after moves: " .. step)
 
-    if lastTurn and step > lastTurn.step then
-        print("lastTurn and step > lastTurn.step: " .. step)
-        return step
-    end
-
-    local foundTurns = 0
-    while foundTurns < turns do
+    -- Step through the turns before the next move until the facing matches.
+    -- (No phase has more than 3 turns in a row, so this is never ambiguous.)
+    while facing ~= actualFacing do
         step = step + 1
-        if IsTurn(steps[step]) then
-            if lastTurn and step > lastTurn.step then
-                BroadcastLost("3")
-            end
-            foundTurns = foundTurns + 1
-            print("found turn, step: " .. step)
-        elseif steps[step] == nil or IsMove(steps[step]) then
+        if steps[step] == nil or IsMove(steps[step]) then
             BroadcastLost("4")
         end
+        facing = ApplyTurn(facing, steps[step])
     end
+    print("step after turns: " .. step)
 
     return step
 end
@@ -84,8 +75,9 @@ function InitPhase(phase, args)
     ActivePhase = phase
     PhaseArgs = args
     InitialFuel = turtle.getFuelLevel()
+    StartFacing = Facing
+    Epoch = Epoch + 1
 
-    ResetTurnFile()
     PersistState()
 end
 
@@ -204,7 +196,6 @@ end
 function Phase.working.generateSteps(_)
     local function backtrackToHome()
         LayerProgress = CompletedSteps
-        PersistState()
 
         return Phase.backtracking, {
             nDoneSteps = CompletedSteps,
@@ -304,9 +295,11 @@ function Phase.backtracking.generateSteps(args)
     else
         local prevLayer = AssignedLayer
 
+        -- Not persisted here: the next step starts a new phase, which saves
+        -- the new layer. If this phase is resumed instead, the request is
+        -- repeated and the server answers with the same layer.
         table.insert(steps, function ()
             RequestLayer()
-            PersistState()
         end)
 
         table.insert(steps, function ()
@@ -350,7 +343,7 @@ end
 
 function Phase.emptyAndRefuel.generateSteps(_)
     local refuelStep = function ()
-        for i = 1, 16 do
+        for i = 1, LastStorageSlot do
             turtle.select(i)
             Ensure(function ()
                 return turtle.getItemCount(i) == 0 or turtle.dropDown()

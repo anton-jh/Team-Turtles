@@ -5,25 +5,33 @@ function RunTurtle(arg)
     if not arg then
         LoadProject()
         LoadState()
+        local actualFacing = ReadFacing()
         local startStep = 0
         if ActivePhase.name == Phase.working.name then
             startStep = LayerProgress or 0
         end
-        CompletedSteps = Resume(ActivePhase.generateSteps(PhaseArgs), startStep)
+        CompletedSteps = Resume(ActivePhase.generateSteps(PhaseArgs), startStep, StartFacing, actualFacing)
+        Facing = actualFacing
         Resuming = true
     else
         local serverId = tonumber(arg)
         if not serverId then
             return false
         end
+        if not HasCompassBlock() then
+            error("Put a " .. CompassBlock .. " in slot " .. CompassSlot .. " (used as a compass).")
+        end
         FetchProject(serverId)
         PersistProject()
         RequestLayer()
         Refuel(RefuelPosition.spawn)
+
+        -- At the spawn the turtle faces outbound: calibrate the compass.
+        OutboundReading = ReadCompass()
+        Facing = RelativeFacing.outbound
+        Epoch = 0
         InitPhase(Phase.outbound, { from = -1 })
     end
-
-    os.setComputerLabel(os.getComputerID() .. "@" .. Project.serverAddress)
 
     while true do
         local steps = ActivePhase.generateSteps(PhaseArgs)
@@ -53,14 +61,7 @@ function RunTurtle(arg)
 end
 
 function ClearTurtle()
-    local files = {
-        Filenames.project,
-        Filenames.state,
-        Filenames.turnFile
-    }
-    for _, filename in pairs(files) do
-        if fs.exists(filename) then
-            fs.delete(filename)
-        end
-    end
+    DeleteFileSafe(Filenames.project)
+    DeleteFileSafe(Filenames.turnFile)
+    ClearStateFiles()
 end

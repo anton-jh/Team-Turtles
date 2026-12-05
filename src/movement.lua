@@ -1,13 +1,15 @@
 -- MOVEMENT --
 
 
+-- Moves are tracked by fuel use. Turns are not recorded at all: after a
+-- restart the compass tells which way the turtle faces (see Resume).
+
 function Forward()
     YieldForTurtle(TurtleInfront)
     while not turtle.forward() do
         turtle.attack()
         turtle.dig()
     end
-    ResetTurnFile()
 end
 
 function Up()
@@ -16,7 +18,6 @@ function Up()
         turtle.attackUp()
         turtle.digUp()
     end
-    ResetTurnFile()
 end
 
 function Down()
@@ -25,62 +26,18 @@ function Down()
         turtle.attackDown()
         turtle.digDown()
     end
-    ResetTurnFile()
 end
 
 function Right()
-    StartTurn()
     turtle.turnRight()
-    EndTurn()
+    Facing = ApplyTurn(Facing, Right)
 end
 
 function Left()
-    StartTurn()
     turtle.turnLeft()
-    EndTurn()
+    Facing = ApplyTurn(Facing, Left)
 end
 
-
-
--- RECORD-KEEPING --
-
-
-function ResetTurnFile()
-    if TurnFile then
-        TurnFile.close()
-        TurnFile = nil
-    end
-    if fs.exists(Filenames.turnFile) then
-        fs.delete(Filenames.turnFile)
-    end
-end
-
--- The turn file holds every turn since the last move. It must be appended to,
--- never truncated, when it is reopened after a restart: the turns recorded
--- before the restart still count.
-function OpenTurnFile()
-    if not TurnFile then
-        TurnFile = fs.open(Filenames.turnFile, "a")
-    end
-end
-
-function StartTurn()
-    local any, data = turtle.inspect()
-    OpenTurnFile()
-    TurnFile.writeLine(textutils.serialize({
-        step = CompletedSteps + 1,
-        blockInfront = any and data.name or nil
-    }, {
-        compact = true
-    }))
-    TurnFile.flush()
-end
-
-function EndTurn()
-    OpenTurnFile()
-    TurnFile.writeLine("ok")
-    TurnFile.flush()
-end
 
 
 -- ANTI-COLLISION --

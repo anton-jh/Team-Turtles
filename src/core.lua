@@ -37,7 +37,7 @@ end
 
 
 function CheckInventoryIsFull()
-    return turtle.getItemCount(16) > 0
+    return turtle.getItemCount(LastStorageSlot) > 0
 end
 
 
